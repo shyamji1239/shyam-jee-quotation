@@ -56,7 +56,7 @@ for idx, item in enumerate(st.session_state['parts_list']):
     row_total = st.session_state['parts_list'][idx]['quantity'] * st.session_state['parts_list'][idx]['price']
     with r_col4:
         st.write("") # layout spacing
-        st.write(f"*Total:* ₹{row_total:,.2f}")
+        st.write(f"Total: ₹{row_total:,.2f}")
     with r_col5:
         st.write("") # layout spacing
         if st.button("❌", key=f"del_{idx}"):
@@ -67,18 +67,28 @@ st.button("➕ Add Another Part", on_click=add_row)
 
 st.markdown("---")
 
-# Tax and Final Calculations
+# Discount, Packing & Forwarding, Tax and Final Calculations
 col_calc1, col_calc2 = st.columns(2)
 
 with col_calc2:
     subtotal = sum(item['quantity'] * item['price'] for item in st.session_state['parts_list'])
+    discount_pct = st.number_input("Discount (%)", min_value=0.0, max_value=100.0, value=0.0, step=0.5)
+    packing_charges = st.number_input("Packing & Forwarding Charges (₹)", min_value=0.0, value=0.0, step=10.0)
     tax_rate = st.number_input("Tax Rate (%)", min_value=0.0, max_value=100.0, value=18.0, step=0.5)
-    tax_amount = subtotal * (tax_rate / 100)
-    final_total = subtotal + tax_amount
     
-    st.write(f"*Subtotal:* ₹{subtotal:,.2f}")
-    st.write(f"*Tax Amount:* ₹{tax_amount:,.2f}")
-    st.write(f"### *Grand Total:* ₹{final_total:,.2f}")
+    discount_amount = subtotal * (discount_pct / 100)
+    taxable_amount = (subtotal - discount_amount) + packing_charges
+    tax_amount = taxable_amount * (tax_rate / 100)
+    final_total = taxable_amount + tax_amount
+    
+    st.write(f"Subtotal: ₹{subtotal:,.2f}")
+    if discount_pct > 0:
+        st.write(f"Discount ({discount_pct}%): -₹{discount_amount:,.2f}")
+    if packing_charges > 0:
+        st.write(f"Packing & Forwarding: ₹{packing_charges:,.2f}")
+    st.write(f"Taxable Amount: ₹{taxable_amount:,.2f}")
+    st.write(f"Tax Amount ({tax_rate}%): ₹{tax_amount:,.2f}")
+    st.write(f"### Grand Total: ₹{final_total:,.2f}")
 
 # PDF Generation Function
 def generate_pdf():
@@ -106,10 +116,15 @@ def generate_pdf():
             data.append([item['part_name'], str(item['quantity']), f"INR {item['price']:,.2f}", f"INR {t_row:,.2f}"])
             
     data.append(["", "", "Subtotal:", f"INR {subtotal:,.2f}"])
+    if discount_pct > 0:
+        data.append(["", "", f"Discount ({discount_pct}%):", f"-INR {discount_amount:,.2f}"])
+    if packing_charges > 0:
+        data.append(["", "", "Packing & Forwarding:", f"INR {packing_charges:,.2f}"])
     data.append(["", "", f"Tax ({tax_rate}%):", f"INR {tax_amount:,.2f}"])
     data.append(["", "", "Grand Total:", f"INR {final_total:,.2f}"])
     
     # Table Styling
+    summary_rows = 3 + (1 if discount_pct > 0 else 0) + (1 if packing_charges > 0 else 0)
     t = Table(data, colWidths=[250, 40, 100, 110])
     t.setStyle(TableStyle([
         ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor("#1A365D")),
@@ -118,8 +133,8 @@ def generate_pdf():
         ('ALIGN', (1, 1), (-1, -1), 'RIGHT'),
         ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
         ('BOTTOMPADDING', (0, 0), (-1, 0), 8),
-        ('GRID', (0, 0), (-1, -4), 0.5, colors.grey),
-        ('LINEABOVE', (2, -3), (3, -1), 1, colors.black),
+        ('GRID', (0, 0), (-1, -(summary_rows + 1)), 0.5, colors.grey),
+        ('LINEABOVE', (2, -summary_rows), (3, -1), 1, colors.black),
         ('FONTNAME', (2, -1), (3, -1), 'Helvetica-Bold'),
     ]))
     
